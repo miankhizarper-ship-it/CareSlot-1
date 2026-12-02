@@ -38,8 +38,8 @@ test('doctor verification writes status, reason, actor and timestamp, clears sta
 });
 test('user status prevents self-suspension before writes and uses safe allowlisted output',async()=>{
   const self=dbFor(null);await assert.rejects(setUserStatus(self,adminId,{isActive:false},adminId),e=>e.status===409);assert.equal(self.calls.length,0);
-  const db=dbFor({_id:id,name:'Example',role:'patient',isActive:false,passwordHash:'secret'});
-  const user=await setUserStatus(db,id,{isActive:false},adminId);assert.equal(user.isActive,false);assert.equal('passwordHash'in user,false);assert.equal(db.calls[0].options.projection.passwordHash,undefined);
+  const db=dbFor({_id:id,name:'Example',role:'patient',isActive:false,privateField:'secret'});
+  const user=await setUserStatus(db,id,{isActive:false},adminId);assert.equal(user.isActive,false);assert.equal('privateField'in user,false);assert.equal(db.calls[0].options.projection.privateField,undefined);
   await assert.rejects(setUserStatus(dbFor(null),id,{isActive:true},adminId),e=>e.status===404);
 });
 test('specialty edit/toggle and duplicate-slug mapping',async()=>{
@@ -55,7 +55,7 @@ test('admin cancellation is confirmed-only and records actor, finalized states 4
 test('oversight pipelines escape searches, apply filters, and exclude medical notes/passwords',()=>{
   const doctor=adminDoctorsPipeline({verificationStatus:'all',q:'Dr.*'});assert.deepEqual(doctor[0].$match,{});assert.equal(doctor.find(p=>p.$match?.$or).$match.$or[0]['user.name'].$regex,'Dr\\.\\*');
   const appointments=adminAppointmentsPipeline({status:'confirmed',date:'2030-01-07',doctorId:id.toString(),q:'Patient'});assert.deepEqual(appointments[0].$match,{status:'confirmed',appointmentDate:'2030-01-07',doctorId:id});assert.equal(appointments.at(-1).$project.doctorNotes,undefined);assert.equal(appointments.at(-1).$project.reason,undefined);
-  const users=adminUsersPipeline({isActive:'false',role:'doctor'});assert.deepEqual(users[0].$match,{isActive:false,role:'doctor'});assert.equal(users.at(-1).$project.passwordHash,undefined);assert.equal(users.at(-1).$project.email,1);
+  const users=adminUsersPipeline({isActive:'false',role:'doctor'});assert.deepEqual(users[0].$match,{isActive:false,role:'doctor'});assert.equal(users.at(-1).$project.privateField,undefined);assert.equal(users.at(-1).$project.email,1);
 });
 test('pagination applies bounded skip/limit and returns hasMore without extra row',async()=>{
   let pipeline;const collection={aggregate:value=>{pipeline=value;return{toArray:async()=>Array.from({length:26},(_,id)=>({id}))};}};const result=await paginated(collection,[],2);assert.equal(result.items.length,25);assert.equal(result.hasMore,true);assert.deepEqual(pipeline.at(-2),{$skip:25});assert.deepEqual(pipeline.at(-1),{$limit:26});
@@ -79,10 +79,10 @@ test('empty analytics has every required summary field and no NaNs',async()=>{
   const result=await analytics(db);for(const value of Object.values(result.summary))assert.equal(value,0);assert.equal(Object.keys(result.summary).length,10);assert.deepEqual(result.doctorUtilization,[]);assert.deepEqual(result.topSpecialties,[]);
 });
 test('admin HTTP routes validate bodies and ids before database, serialize safe user status',async()=>{
-  let reads=0;const router=createAdminRoutes({authenticate:authenticate('admin'),database:async()=>{reads++;return dbFor({_id:id,name:'Test',role:'patient',isActive:false,passwordHash:'hidden'});}});
+  let reads=0;const router=createAdminRoutes({authenticate:authenticate('admin'),database:async()=>{reads++;return dbFor({_id:id,name:'Test',role:'patient',isActive:false,privateField:'hidden'});}});
   for(const [path,body] of [[`/users/${id}/status`,{isActive:'no'}],['/doctors/bad/verification',{status:'approved'}],[`/specialties/${id}`,{}]])assert.equal((await router.request(path,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},{})).status,400);
   assert.equal(reads,0);
-  const response=await router.request(`/users/${id}/status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({isActive:false})},{});assert.equal(response.status,200);assert.equal(JSON.stringify(await response.json()).includes('passwordHash'),false);
+  const response=await router.request(`/users/${id}/status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({isActive:false})},{});assert.equal(response.status,200);assert.equal(JSON.stringify(await response.json()).includes('privateField'),false);
 });
 test('specialty suspension prevents new booking validation',async()=>{
   const db={collection:name=>({findOne:async()=>name==='specialties'?null:{_id:id,userId:adminId,specialtyId:id}})};

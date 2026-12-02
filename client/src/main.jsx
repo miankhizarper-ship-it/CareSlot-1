@@ -1,3 +1,4 @@
+import { ClerkProvider } from '@clerk/clerk-react';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Routes, Route, useLocation, Link } from 'react-router-dom';
@@ -24,12 +25,13 @@ function Protected({ admin = false, anyRole = false, children }) {
 function App() {
   return <Routes>
     <Route path="/" element={<Navigate to="/login" replace/>}/>
-    <Route path="/login" element={<AuthPage/>}/>
-    <Route path="/register" element={<AuthPage register/>}/>
+    <Route path="/login/*" element={<AuthPage/>}/>
+    <Route path="/register/*" element={<AuthPage register/>}/>
     <Route path="/dashboard" element={<Protected><Dashboard/></Protected>}/>
     <Route path="/profile" element={<Protected anyRole><Dashboard profile/></Protected>}/>
     <Route path="/admin" element={<Protected admin><Dashboard admin/></Protected>}/>
     <Route path="*" element={<div className="state-screen"><h1>Page not found</h1><Link to="/">Return to CareSlot</Link></div>}/>
   </Routes>;
 }
-ReactDOM.createRoot(document.getElementById('root')).render(<React.StrictMode><BrowserRouter><AuthProvider><App/></AuthProvider></BrowserRouter></React.StrictMode>);
+const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+ReactDOM.createRoot(document.getElementById('root')).render(<React.StrictMode>{publishableKey ? <ClerkProvider publishableKey={publishableKey} signInUrl="/login" signUpUrl="/register" signInFallbackRedirectUrl="/dashboard" signUpFallbackRedirectUrl="/dashboard" appearance={{ variables: { colorPrimary: '#15573F', borderRadius: '0.75rem', fontFamily: 'DM Sans, sans-serif' } }}><BrowserRouter><AuthProvider><App/></AuthProvider></BrowserRouter></ClerkProvider> : <div className="state-screen"><h1>CareSlot setup required</h1><p>Set VITE_CLERK_PUBLISHABLE_KEY in your frontend environment and restart Vite.</p></div>}</React.StrictMode>);

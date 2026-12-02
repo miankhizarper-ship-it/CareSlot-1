@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 MONGODB_DB_NAME = "careslot"
 ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
-# Store MONGODB_URI and JWT_SECRET using wrangler secret put in production.
+# Store MONGODB_URI, CLERK_SECRET_KEY, CLERK_PUBLISHABLE_KEY, CLERK_ISSUER_URL (and optional CLERK_JWT_KEY) using wrangler secret put in production.
 # For local development copy .dev.vars.example to .dev.vars.
 
 # Deploy using npm run deploy -w worker (explicit production environment).

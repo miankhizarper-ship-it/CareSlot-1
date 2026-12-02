@@ -1,12 +1,14 @@
 // Opt-in REAL database verification. Run ONLY against an isolated test database.
 // Requires a running Worker using the same database as this script.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
 import { ensureIndexes } from '../src/db/mongo.js';
 import { indexDefinitions } from '../src/db/schema.js';
 if(process.env.LIVE_DB_TESTS!=='1'){
-  console.error('REFUSED: set LIVE_DB_TESTS=1 and use an isolated test database. This test creates disposable users/profile/schedules/appointments and initializes indexes.');process.exit(2);
+  console.error('REFUSED: set LIVE_DB_TESTS=1 and use an isolated test database. This test uses disposable Clerk users and creates profiles/schedules/appointments and initializes indexes.');process.exit(2);
+}
+for (const key of ['CLERK_TEST_DOCTOR_TOKEN', 'CLERK_TEST_PATIENT_TOKEN']) {
+  if (!process.env[key]) { console.error(`REFUSED: supply ${key} privately from a real disposable Clerk session.`); process.exit(2); }
 }
 const base=(process.env.TEST_API_URL||'http://127.0.0.1:8787').replace(/\/$/,'');
 async function call(path,{token,body,...options}={}){
@@ -33,15 +35,16 @@ try{
   assert.ok(appointmentInfo.options.validator.$jsonSchema.required.includes('status'));
   console.log('PASS real index keys/unique flags/partial filter/collation and appointment validation configuration');
   const auth = {};
-  const suffix=randomBytes(12).toString('hex');const password=randomBytes(24).toString('base64url');
-  for(const role of ['doctor','patient']){
-    const email=`verify-${role}-${suffix}@example.invalid`;
-    // Track matching disposable user even if HTTP response is interrupted after insert.
-    let result;
-    try{result=await call('/api/auth/register',{method:'POST',body:{name:'Disposable Verification User',email,password,role}});}
-    finally{const stored=await db.collection('users').findOne({email});if(stored)userIds.push(stored._id);}
-    assert.equal(result.status,201);assert.equal('passwordHash'in result.body.data.user,false);
-    auth[role]=result.body.data;
+  for (const role of ['doctor', 'patient']) {
+    const token = process.env[`CLERK_TEST_${role.toUpperCase()}_TOKEN`];
+    const result = await call('/api/session', { token });
+    assert.equal(result.status, 200); assert.equal(result.body.data.user.role, role);
+    auth[role] = { token, user: result.body.data.user };
+    const stored = await db.collection('users').findOne({ _id: new ObjectId(result.body.data.user.id) });
+    assert.ok(stored?.clerkUserId);
+    if (role === 'doctor') assert.equal(await db.collection('doctor_profiles').countDocuments({ userId: stored._id }), 0, 'Use a disposable doctor with NO existing profile');
+    assert.equal(await db.collection('appointments').countDocuments({ patientId: stored._id }), 0, 'Use a disposable patient with NO existing appointments');
+    userIds.push(stored._id);
   }
   const doctor=auth.doctor,patient=auth.patient;
   const specialties=await call('/api/specialties');assert.equal(specialties.status,200);assert.ok(specialties.body.data.specialties.length);
@@ -62,8 +65,9 @@ try{
   result=await call(`/api/appointments/${second.id}/cancel`,{token:patient.token,method:'PATCH'});assert.equal(result.status,200);
   result=await call('/api/appointments',{token:patient.token,method:'POST',body:{...fields,startTime:'09:20'}});assert.equal(result.status,201);console.log('PASS cancellation releases slot for rebooking');
   await db.collection('users').updateOne({_id:userIds[1]},{$set:{isActive:false}});
-  assert.equal((await call('/api/auth/me',{token:patient.token})).status,401);
-  assert.equal((await call('/api/auth/login',{method:'POST',body:{email:patient.user.email,password}})).status,401);console.log('PASS suspension blocks existing JWT and login');
+  assert.equal((await call('/api/session',{token:patient.token})).status,403);
+  await db.collection('users').updateOne({_id:userIds[1]},{$set:{isActive:true}});
+  console.log('PASS database suspension blocks an existing Clerk session');
   console.log('PASS live booking verification. Browser, doctor/review/admin checklists remain separate.');
 } catch(error){console.error('FAIL live verification:',error.name,'(details withheld; check the failing assertion locally without sharing credentials)');process.exitCode=1;}
 finally{
@@ -76,8 +80,8 @@ finally{
       await db.collection('appointments').deleteMany({$or:[{doctorId:{$in:ids}},{patientId:{$in:userIds}}]});
       await db.collection('doctor_schedules').deleteMany({doctorId:{$in:ids}});
       await db.collection('doctor_profiles').deleteMany({userId:{$in:userIds}});
-      await db.collection('users').deleteMany({_id:{$in:userIds}});
-      console.log('Cleanup completed for uniquely identified disposable records. Initialized schema/indexes/default specialties remain.');
+      await db.collection('users').updateMany({_id:{$in:userIds}},{$set:{isActive:true}});
+      console.log('Cleanup completed for disposable domain records; Clerk-linked test users retained and reactivated. Initialized schema/indexes/default specialties remain.');
     }
   }catch{console.error('CLEANUP FAILED: inspect the isolated test database for Disposable Verification User records.');process.exitCode=1;}
   await client.close();

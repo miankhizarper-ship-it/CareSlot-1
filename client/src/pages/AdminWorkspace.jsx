@@ -9,7 +9,7 @@ function Metric({label,value,icon:Icon=Activity}) {return <div className="rounde
 function Table({headings,children}) {return <div className="overflow-x-auto rounded-lg border border-stone-200"><table className="min-w-full text-left text-xs"><thead className="bg-stone-50 text-stone-500"><tr>{headings.map(heading=><th key={heading} className="whitespace-nowrap px-4 py-3 font-medium">{heading}</th>)}</tr></thead><tbody className="divide-y divide-stone-100">{children}</tbody></table></div>;}
 const Cell=({children})=><td className="px-4 py-4 align-top">{children}</td>;
 export default function AdminWorkspace() {
-  const {token,user,logout}=useAuth();
+  const {getToken,user,logout}=useAuth();
   const [section,setSection]=useState('overview');
   const [filters,setFilters]=useState(initialFilters);
   const [applied,setApplied]=useState(initialFilters);
@@ -31,9 +31,9 @@ export default function AdminWorkspace() {
   const message=e=>{if(e.status===401)logout();return e.message;};
   useEffect(()=>{
     let active=true;setAnalyticsLoading(true);setAnalyticsError('');
-    api('/admin/analytics',{token}).then(data=>{if(active)setAnalytics(data);}).catch(e=>{if(active)setAnalyticsError(message(e));}).finally(()=>{if(active)setAnalyticsLoading(false);});
+    api('/admin/analytics',{getToken}).then(data=>{if(active)setAnalytics(data);}).catch(e=>{if(active)setAnalyticsError(message(e));}).finally(()=>{if(active)setAnalyticsLoading(false);});
     return()=>{active=false;};
-  },[token,revision]);
+  },[getToken,revision]);
   useEffect(()=>{
     let active=true;setError('');setRows([]);setConfirmation(null);
     if(section==='overview'){setLoading(false);return()=>{active=false;};}
@@ -41,15 +41,15 @@ export default function AdminWorkspace() {
     const params=new URLSearchParams();
     for(const key of fields[section]||[])if(applied[key])params.set(key,applied[key]);
     if(section!=='specialties')params.set('page',page);
-    api(`/admin/${section}?${params}`,{token}).then(data=>{if(active){setRows(data[section]);setHasMore(data.hasMore||false);}}).catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoading(false);});
+    api(`/admin/${section}?${params}`,{getToken}).then(data=>{if(active){setRows(data[section]);setHasMore(data.hasMore||false);}}).catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[section,applied,page,token,revision]);
+  },[section,applied,page,getToken,revision]);
   function navigate(next){setSection(next);setPage(1);setConfirmation(null);setEditing(null);setSpecialty({name:'',slug:''});setError('');}
   function confirm(path,body,title){setRejectionReason('');setConfirmation({path,body,title});setError('');}
   async function mutate(path,method,body){
     if(busy)return;setBusy(true);setError('');setNotice('');
     try{
-      await api(path,{token,method,...(body?{body:JSON.stringify(body)}:{})});
+      await api(path,{getToken,method,...(body?{body:JSON.stringify(body)}:{})});
       setNotice('Changes saved. Lists and analytics are refreshing.');setConfirmation(null);setEditing(null);setSpecialty({name:'',slug:''});setRevision(v=>v+1);
     }catch(e){setError(message(e));}finally{setBusy(false);}
   }

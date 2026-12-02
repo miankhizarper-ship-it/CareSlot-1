@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 
 export default function Profile() {
-  const { token, user, updateProfile, logout } = useAuth();
+  const { getToken, user, updateProfile, logout } = useAuth();
   const [fields, setFields] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -15,12 +15,12 @@ export default function Profile() {
   useEffect(() => {
     let active = true;
     setLoading(true); setError('');
-    api('/profile', { token }).then(({ user }) => {
+    api('/profile', { getToken }).then(({ user }) => {
       if (active) setFields({ name: user.name, phone: user.phone || '', city: user.city || '' });
     }).catch(e => { if (active) { if (e.status === 401) logout(); else setError(e.message); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [token, revision, logout]);
+  }, [getToken, revision, logout]);
   const change = e => { setFields(previous => ({ ...previous, [e.target.name]: e.target.value })); setSuccess(''); };
   async function save(event) {
     event.preventDefault(); setError(''); setSuccess('');
