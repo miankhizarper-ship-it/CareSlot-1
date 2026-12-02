@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../lib/api';
 import { useAuth } from '../auth/AuthContext';
 export default function VisitHistory({ visit, onReviewed }) {
-  const { getToken, logout } = useAuth();
+  const { token, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -13,7 +13,7 @@ export default function VisitHistory({ visit, onReviewed }) {
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await api(`/appointments/${visit.id}/review`, { getToken, method: 'POST', body: JSON.stringify({ rating, comment }) });
+      const result = await api(`/appointments/${visit.id}/review`, { token, method: 'POST', body: JSON.stringify({ rating, comment }) });
       setReview(result.review); setOpen(false); onReviewed();
     } catch (e) { if (e.status === 401) logout(); else setError(e.message); }
     finally { setBusy(false); }

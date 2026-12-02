@@ -1,211 +1,239 @@
-# CareSlot — Clerk, Atlas, Local Setup & Deployment
+# CareSlot — Local Setup, Live DB Verification & Deployment
 
-**Release status:** automated checks are separate from live Clerk/Atlas/browser acceptance.
-Never treat a Worker dry run or offline token test as deployment/live integration sign-off.
-This guide supersedes historical Phase 1–6 custom authentication instructions.
+**Release status:** code/tests/builds are checked; real Atlas and browser acceptance
+are not yet signed off. Do not interpret a Worker dry-run as a production deployment.
+Phase reports retain historical context; this guide supersedes earlier setup/deploy commands.
 
-## 1. Secrets and Clerk instance
+## 1. Rotate credentials first
 
-Use Node >=22.12 and a real MongoDB Atlas 6+ replica set with transaction support.
-Rotate any previously exposed Atlas credentials. Never paste real secrets/tokens into
-chat, commits, command arguments or shared logs. Remove obsolete custom JWT secrets
-from local/deployed environments; no runtime code consumes them anymore.
-
-Create/configure a Clerk application with verified email signup/signin. Use one instance
-consistently for frontend, Worker secret/public key, issuer and optional JWT public key.
-Add exact frontend URLs to Clerk's allowed development/production origins and redirect
-settings. Configure email verification/recovery/MFA in Clerk as appropriate; CareSlot
-does not implement its own credential forms or password storage.
+Mian: rotate the Atlas password previously pasted into chat. Use a new least-privilege
+database user, URL-encode its password in the URI, and never share the URI/JWT secret
+in chat, logs, screenshots or Git. Generate a fresh production JWT secret; rotating it
+invalidates all existing tokens. Local `.dev.vars` is ignored and not a durable secret vault:
+keep secrets in your own secure environment and Cloudflare secrets.
 
 ```sh
+nvm use                  # Node 22; Node >=22.12 required
 npm ci
-npm run setup:local  # copies worker template if missing; never overwrites private config
-cp client/.env.example client/.env.local
+cp worker/.dev.vars.example worker/.dev.vars  # only on a new machine; don't overwrite configured values
+cp client/.env.example client/.env
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 ```
 
-Edit the ignored files privately:
+Put the generated secret privately in `worker/.dev.vars` (do not commit):
 
-- `client/.env.local`: `VITE_CLERK_PUBLISHABLE_KEY` from Clerk; optional `VITE_API_URL=/api`.
-- `worker/.dev.vars`: `MONGODB_URI`, `MONGODB_DB_NAME`, `CLERK_SECRET_KEY`,
-  `CLERK_PUBLISHABLE_KEY`, `CLERK_ISSUER_URL`, `ALLOWED_ORIGINS`.
-- Optional `CLERK_JWT_KEY`: Clerk PEM public signing key, with literal `\n` escapes
-  supported. Without it the SDK retrieves signing keys using Clerk Backend API.
-  If pinned, rotate it when Clerk rotates signing keys. Provisioning still needs the secret key.
-- `CLERK_ISSUER_URL` must exactly equal the token's issuer (HTTPS origin, no trailing slash).
-- `ALLOWED_ORIGINS` must list exact frontend origins, no wildcard/path/trailing slash.
-  It is also the JWT `azp` allowlist. Default local origins are localhost/127.0.0.1:5173;
-  production is fail-closed until explicitly configured. Add a preview origin deliberately
-  if testing remotely; don't allow all `*.e2b.app` origins.
+```dotenv
+MONGODB_URI=mongodb+srv://YOUR_USER:YOUR_ENCODED_PASSWORD@YOUR_CLUSTER.mongodb.net/?retryWrites=true&w=majority
+MONGODB_DB_NAME=careslot_verification_test
+JWT_SECRET=YOUR_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
 
-Do not put real keys in `.example` files or TOML. Client VITE values are public build-time
-configuration; NEVER put Clerk secret/MongoDB URI/private keys there. A missing frontend
-publishable key yields a setup screen, not fake authentication.
+Use Atlas MongoDB **6.0+**, with replica-set/transaction support. The application needs
+reads/writes and its initializer currently needs createCollection/createIndex/collMod
+permissions. For a production least-privilege split, run migrations separately and review
+how automatic initialization is configured before reducing privileges. Do not disable
+validation or bypass it in normal application writes.
+
+Atlas Network Access must allow the actual runtime. Local IP allowlisting and deployed
+Workers' dynamic egress differ; don't blindly open the database to the internet. If your
+architecture requires broad network access, perform an explicit security review, use
+strong unique SCRAM credentials and least privilege. Never disable TLS verification.
 
 ## 2. Start locally
 
+From repository root (starts both frontend and API):
+
 ```sh
-npm run dev  # Vite :5173 + Worker :8787
-# or separate terminals: npm run dev:worker / npm run dev:client
+npm run dev          # frontend :5173 + Worker :8787; stop both with Ctrl+C
+# Advanced: separate terminals: npm run dev:worker and npm run dev:client
+```
+
+Client `VITE_API_URL` defaults to `/api`. Vite proxies it to Wrangler **inside the server**,
+so a remote preview browser never calls its own localhost. For direct local calls only,
+you can set `VITE_API_URL=http://127.0.0.1:8787/api`. Do not use localhost in production.
+
+```sh
 curl -i http://127.0.0.1:8787/api/health
-npm run check
+npm run check       # all tests + frontend build + both Worker dry-runs
 npm audit
 ```
 
-Vite proxies same-origin `/api` internally. A remote browser must not call its own
-localhost for the backend. For deployed Pages, configure `VITE_API_URL` to the Worker
-URL ending in `/api`, and add the Pages/custom origins to both Clerk and Worker settings.
+Health must return **200** with `database: connected` before live testing. **503** is a
+real dependency/configuration failure, not a healthy mode or an invitation to mock storage.
 
-Health checks MongoDB only; it does not prove Clerk is configured. Session verification is
-`GET /api/session` with a real current Clerk `Authorization: Bearer <session-token>`.
-Missing/invalid/expired sessions return 401; suspended/invalid-role app accounts return
-403; linking collisions return 409; dependency/configuration failures return safe 503.
-The frontend offers retry/sign-out on session sync failures rather than pretending to sign in.
-Offline signature verification does not instantly revoke a signed token in Clerk: Clerk
-revocation/deletion takes effect by short-lived JWT expiration. DB suspension is checked
-on every protected request and is the immediate application-level block.
+- `ECONNRESET`: investigate sandbox/egress policy, Atlas network access, TLS and credentials.
+- Worker `EBADQUERY`: investigate Workers SRV/DNS behavior/connectivity in the actual target
+  runtime. Node DNS resolution succeeding is not proof that Worker SRV works.
+- Auth `503` with config error: verify MONGODB_URI/DB name/JWT secret and initializer privileges.
+- Do not print raw driver errors or real URIs into shared output while diagnosing.
 
-Atlas must permit the actual runtime's egress, with valid TLS/SCRAM and initializer
-permissions (createCollection/createIndex/collMod plus domain reads/writes). Do not
-blindly open Atlas network access or disable TLS. A Node connection is not proof that
-Worker SRV/DNS/connectivity works. Never log raw driver errors/URIs while diagnosing.
+## 3. Verify the real schema and collision behavior
 
-## 3. User migration, roles and cleanup
+Use an **isolated test database**, never a populated production database. The running
+Worker and verifier MUST use exactly the same Atlas URI/database. This script initializes
+schema/indexes/default specialties, creates disposable users/profile/schedules/appointments,
+and cleans its own generated records; it intentionally leaves schema/index/default specialties.
+Abrupt termination can leave disposable records, so inspect the test database afterward.
 
-Back up and audit users before rollout. Ensure case-insensitive unique email index
-`users_email_unique` can be built; resolve duplicate legacy emails manually. The new
-`users_clerk_id_unique` is a partial unique index on string `clerkUserId`, allowing
-unlinked legacy documents to coexist. Audit duplicate/malformed Clerk IDs before setup.
-Index failures intentionally fail requests rather than silently disabling uniqueness.
+```sh
+# worker/.dev.vars must point to the SAME isolated DB as the running Worker
+LIVE_DB_TESTS=1 npm run verify:live -w worker
+# Optional Worker base override (do not append /api):
+# TEST_API_URL=https://YOUR-STAGING-WORKER.workers.dev LIVE_DB_TESTS=1 npm run verify:live -w worker
+```
 
-For first sign-in:
+Without opt-in it exits 2 without modifying DB. With unavailable Worker/health it also
+exits 2, before creating accounts. Exit 1 is a verification/cleanup failure; exit 0 is
+success. This script is not a substitute for the browser/doctor/admin checks below.
 
-1. Verify the Clerk session signature, issuer, time claims, user/session subject and `azp`.
-2. Look up the MongoDB user by `clerkUserId`. Existing linked users keep DB role/status.
-3. If unlinked, fetch the user through Clerk Backend API and require a **verified primary
-   email**. Never trust arbitrary token email/role or client `unsafeMetadata`.
-4. Match normalized email with case-insensitive collation. Link only if still unclaimed,
-   using a conditional atomic update. Keep MongoDB `_id`, role, status and domain references.
-   An email already claimed by a different Clerk user returns 409, never reassigns.
-5. Otherwise provision a new patient. New doctors can be provisioned with trusted Clerk
-   `publicMetadata: { "careSlotRole": "doctor" }` set by an administrator BEFORE first sync.
-   It is not a patient-editable registration field. For existing users, update the DB role
-   through authorized operations; subsequent metadata never overwrites DB decisions.
-6. Admin is never granted from metadata. Promote only an explicitly verified account's
-   MongoDB role through trusted administration. There is no public admin signup.
+It checks:
+- Seven index definitions: keys, unique flags, occupied-slot partial filter, email collation;
+  appointments validator required status and error enforcement.
+- Real patient/doctor registration, profile, schedule and controlled test-doctor approval.
+- Two simultaneous same-slot requests: **one 201, one 409**, never two successes.
+- Reschedule collision returns 409 and leaves the original slot unchanged.
+- Cancellation releases a slot, allowing a new 201 booking.
+- Suspension blocks `/auth/me` using an existing JWT and blocks correct-password login.
 
-Do not delete app user documents to suspend accounts (use `isActive: false`). Never replace
-user IDs with Clerk IDs in profiles/appointments/reviews. No domain data migration is needed.
-App profile name/phone/city remain in MongoDB; changing the Clerk email does not silently
-relink another record or overwrite app contact information. Re-link/email reconciliation
-requires a reviewed support operation.
+The script's success path is **not verified in the sandbox**: health is still 503.
 
-**Credential-data cleanup:** code no longer reads/writes old credentials, but it cannot
-claim to erase existing Atlas data without running a migration. After backups, testing
-verified-email linking, and Clerk cutover, run this controlled cleanup in the correct DB:
+You can independently inspect Atlas using mongosh (supply credentials privately):
 
 ```js
-// Run privately with your administrative migration connection, not in the browser.
-db.users.updateMany({}, { $unset: { passwordHash: "" } })
+use('careslot_verification_test')
+db.users.getIndexes()
+db.doctor_profiles.getIndexes()
+db.doctor_schedules.getIndexes()
+db.appointments.getIndexes()
+db.reviews.getIndexes()
+db.specialties.getIndexes()
+db.getCollectionInfos({name: 'appointments'})[0].options
 ```
 
-Delete obsolete deployed custom auth secrets, revoke old sessions by deploying the removed
-endpoints, and clear old site storage during the cutover. No runtime legacy-storage key
-reader or compatibility password login remains. Passwords are not imported into Clerk;
-users must create/verify their Clerk identity or use Clerk's configured recovery/invitation flow.
+Expected occupied-slot index: unique doctorId/appointmentDate/startTime with
+`status: { $in: ['pending','confirmed','completed','no_show'] }`. MongoDB partial
+indexes do not support `$nin`. The appointments validator restricts status to those
+values plus cancelled. All IDs must use the canonical ObjectId references; audit/migrate
+legacy `date` fields, duplicates, unknown statuses and malformed reviews before setup.
+No automatic destructive repair exists. A new schema/index definition must be deployed
+intentionally if canonical statuses change.
 
-## 4. Verification commands and live safety
+## 4. Configure production Worker and frontend
 
-`npm run check` runs unit/contract tests, frontend production build, dev/prod Worker dry
-runs and `check:clerk-runtime` (the real workerd runtime with offline synthetic RSA keys).
-The runtime harness adds no route or bypass to the production application. Unit DB doubles
-exercise linking races/roles, not real Atlas unique enforcement or transaction behavior.
+Production config is explicitly separated in `worker/wrangler.toml`:
 
-Non-destructive smoke: running Worker + `CLERK_TEST_PATIENT_TOKEN` from a real disposable
-Clerk session, supplied privately in the environment:
+- `[env.production]` uses Worker name `careslot-api-production`.
+- Set production MONGODB_DB_NAME and exact ALLOWED_ORIGINS in `[env.production.vars]`.
+- ALLOWED_ORIGINS starts empty, intentionally blocking cross-origin browser reads until
+  configured, e.g. `https://YOUR-PAGES.pages.dev,https://care.YOUR-DOMAIN`.
+- Origins must be exact http(s) origins with no path/trailing slash/userinfo/wildcard.
+  Development fallback origins are not used when ENVIRONMENT=production.
+- CORS is NOT authentication: non-browser callers can still reach public endpoints.
+  All private endpoints retain server-side auth/roles regardless of origin.
 
-```sh
-npm run test:integration -w worker
-```
-
-Atomic booking verifier: use ONLY an isolated staging database and disposable Clerk users.
-Running Worker and script MUST target the same database. Supply fresh real session JWTs
-privately as `CLERK_TEST_DOCTOR_TOKEN` and `CLERK_TEST_PATIENT_TOKEN` (no JWT template).
-Provision a doctor with no existing profile and patient with no existing appointments.
-Both must be active with correct DB roles. Tokens are short-lived; rerun with fresh ones
-if they expire. The verifier deliberately requires these real sessions; it cannot manufacture
-credentials or mint custom tokens.
+From `worker/`, provision production secrets separately:
 
 ```sh
-LIVE_DB_TESTS=1 npm run verify:live -w worker
-```
-
-It initializes schema/indexes/default specialties, creates disposable doctor/domain data,
-approves that test doctor, races bookings (201 + 409), tests reschedule collision preservation,
-cancel/rebook, and DB suspension against an existing Clerk session. Domain test data is
-cleaned afterward. Clerk-linked app users are retained/reactivated; remove disposable users
-from Clerk and MongoDB yourself after inspection. Abrupt termination may require manual
-cleanup/reactivation. Never run this against real accounts or populated production DBs.
-Exit 2 means prerequisites blocked; exit 1 means test/cleanup failure; exit 0 means success.
-No live success has been claimed in this sandbox.
-
-Occupied-slot partial index uses explicit `$in` statuses: pending, confirmed, completed,
-no_show. Cancelled frees a slot. MongoDB partial `$nin` is unsupported. Retain validators,
-canonical ObjectId fields and transactional appointment writes. Inspect real indexes and
-appointments validator with mongosh before release; do not mask conflicts or fake persistence.
-
-## 5. Production
-
-Set exact `ALLOWED_ORIGINS`, production DB name and the desired Worker name in
-`worker/wrangler.toml`'s explicit production environment. Then, from `worker/`:
-
-```sh
+npx wrangler login
 npx wrangler secret put MONGODB_URI --env production
-npx wrangler secret put CLERK_SECRET_KEY --env production
-npx wrangler secret put CLERK_PUBLISHABLE_KEY --env production
-npx wrangler secret put CLERK_ISSUER_URL --env production
-# Optional:
-npx wrangler secret put CLERK_JWT_KEY --env production
+npx wrangler secret put JWT_SECRET --env production
 ```
 
-From root, `npm run check`, then intentionally `npm run deploy -w worker`. Dry runs do
-not deploy. Local `.dev.vars` is not a durable vault and does not provision production.
-Cloudflare Pages: build `npm run build -w client`, output `client/dist`, Node 22;
-set public `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_URL` before building. SPA fallback
-must cover nested `/login/*`, `/register/*`, `/dashboard`, `/profile` and `/admin`.
+Do not paste secret values into commands with shell history or store them in TOML.
+`.dev.vars` is local-only; do not assume it provisions production secrets.
 
-## 6. Dependency and runtime caveats
+From repository root:
 
-The requested `@clerk/clerk-react` package is deprecated upstream in favor of
-`@clerk/react`; migration to the renamed SDK should be a reviewed follow-up.
-`@clerk/backend` currently pulls standardwebhooks → @stablelib/ed25519 with two moderate
-npm audit findings. `npm audit fix` did not resolve these within installed constraints.
-CareSlot does not use webhook verification, but that is not a waiver: review/upgrade
-upstream before production sign-off; no risky major transitive override was applied.
+```sh
+npm ci
+npm run check
+npm run deploy -w worker             # explicitly --env production; uploads a real Worker
+```
 
-Wrangler still warns about the `whatwg-url` default export shim in the MongoDB driver
-chain. Bundling succeeds; this warning is not suppressed or claimed resolved. Real Atlas
-SRV/DNS/transaction checks are still needed. The MongoDB client stays request-scoped:
-AsyncLocalStorage owns per-request clients/promises, closed in finally. Index initialization
-may repeat per request, with latency/privilege cost until migrations are separated.
+`npm run check:worker` explicitly targets the top-level development config;
+`npm run check:production` dry-runs production. Neither deploys anything.
 
-## 7. Mian's live acceptance checklist
+For Cloudflare Pages:
+- Root directory: repository root.
+- Build command: `npm run build -w client`.
+- Output directory: `client/dist`.
+- Set public build-time `VITE_API_URL=https://YOUR-PRODUCTION-WORKER.workers.dev/api`.
+- Build Node version: 22. Include both actual custom/Pages frontend origins in Worker CORS.
+- The included `client/public/_redirects` enables direct `/login`, `/dashboard`, `/admin` loads.
+- VITE variables are public. Never put MongoDB/JWT secrets in them.
 
-- [ ] Rotate exposed Atlas secrets; configure matching Clerk test/staging/prod instances.
-- [ ] Actual Clerk signup/verified email/signin/recovery and sign-out work in browser.
-- [ ] Unlinked legacy patient/doctor/admin links once, keeps `_id`, role, schedules and history.
-- [ ] Wrong issuer/party/expired tokens blocked, unverified primary email cannot link.
-- [ ] Doctor metadata policy works before first sync; unsafe metadata cannot elevate roles.
-- [ ] DB role change/suspension immediately affects existing sessions; no stale admin access.
-- [ ] Profile saves/reloads; only allowed fields are writable; old credential fields cleaned.
-- [ ] Clerk cross-tab session switching/logout/expiration and API refresh work without stored app tokens.
-- [ ] Health 200 on actual Worker/Atlas; repeated/concurrent session/discovery/history calls do not hang.
-- [ ] Unique Clerk/email indexes and occupied-slot index/validator verified in real DB.
-- [ ] Live verifier succeeds: exactly one booking 201 and one 409; failed reschedule preserves original.
-- [ ] Doctor schedule/queue/status/notes/follow-ups and patient history/reviews work end-to-end.
-- [ ] Admin verification/specialties/appointments/users/analytics work; self-suspension stays blocked.
-- [ ] Direct SPA routes and Clerk multi-step nested routes survive refresh on Pages.
-- [ ] Mobile filters/cards/dialog focus, scrolling, Escape/backdrop and appointment CTAs work.
-- [ ] Production origins/CORS/Clerk settings reviewed, dependency findings addressed,
-      abuse controls/rate limits, backups, monitoring, CSP and healthcare privacy reviewed.
+After deployment verify health 200 and actual frontend-origin OPTIONS requests,
+then repeat real smoke and browser acceptance in staging before public sign-off.
 
-**Do not label production ready until pending live items pass.**
+## 5. Dependency warning finding
+
+Current Wrangler 4.170.0 dry-run warns:
+
+`Import "default" will always be undefined ... unenv/.../whatwg-url/index.mjs`.
+
+Traced chain: official mongodb 6.22.0 → mongodb-connection-string-url → CommonJS
+`require('whatwg-url')`; Wrangler/unenv creates a require alias around its ESM shim.
+That shim exports URL/URLSearchParams but no default; its generated compatibility
+wrapper probes the default export. The inspected MongoDB connection-string parser
+uses named URL/URLSearchParams. Bundling completes, but **we have not proven every
+runtime path**, and live Worker MongoDB SRV/connectivity is still blocked.
+
+The warning is deliberately **documented, not hidden**: no edits to node_modules,
+unsafe blanket aliases, Node-driver replacement or broad log suppression. Revisit
+Wrangler/unenv updates in a controlled branch with live URI parsing/DNS/transaction
+regression tests before declaring it resolved. The optional local Request.cf metadata
+fetch warning is a separate network restriction, not proof of database access.
+
+Clean npm ci also reports the transitive `node-domexception` deprecation; it is not an
+npm audit vulnerability. The compatible ws override remains; npm audit currently has
+zero findings, which is not a blanket security guarantee.
+
+## 6. Mian's final acceptance checklist
+
+### Real database / server
+- [ ] Rotate chat-exposed/test Atlas password; use separate staging/production users/DBs/JWT secrets.
+- [ ] Health 200 from Node/local Worker AND deployed staging Worker; schema/indexes confirmed.
+- [ ] Live verifier exits 0; inspect that disposable records were cleaned up.
+- [ ] Simultaneous same-slot booking yields exactly one 201/one 409; overlapping changed-grid slots blocked.
+- [ ] Cross-patient/cross-doctor reads/writes denied without exposing record contents.
+- [ ] Suspend each role; correct-password login and old-token protected calls fail; reactivation works.
+- [ ] Doctor queue status/date filters, notes set/clear, follow-up set/null/omitted semantics verified.
+- [ ] Confirmed-only status transitions; finalized repeats rejected; cancellation releases slot.
+- [ ] Completed-only reviews, duplicate concurrent review 409; distinct concurrent reviews give exact average/count.
+- [ ] Admin approve/reject updates discovery; inactive specialties block submissions; self-suspension 409.
+- [ ] Analytics matches known staging data, empty dataset is zero; understand current-specialty/all-time metrics.
+- [ ] Public doctor/review responses exclude contact/clinical data; no passwordHash/secret in any response.
+
+### Browser / deployment
+- [ ] Direct load/refresh of /login, /register, /dashboard, /admin works on deployed Pages.
+- [ ] Role redirects, logout, cross-tab sign-out and localStorage.clear work.
+- [ ] Expired/suspended sessions stop operations; transient 503 offers retry without fake login.
+- [ ] Network failures time out cleanly; no frontend request targets localhost in production.
+- [ ] Mobile filters/forms/tables, confirmation buttons and keyboard navigation work.
+- [ ] 409 booking refresh requires a fresh slot selection and preserves original reschedule record.
+- [ ] Doctor notes are visibly shared with patient; public review privacy warning is clear.
+- [ ] Admin list/KPI refresh, user toggles and specialty creation/edit/disable work end-to-end.
+- [ ] CORS allows only intended deployed origins; unknown origins receive no allow-origin header.
+- [ ] Add/review production abuse controls/rate limiting, CSP/XSS strategy for localStorage JWTs,
+      backups/monitoring, credential management and healthcare privacy/audit requirements.
+
+**Do not label production ready until the unchecked live items pass.** Password recovery,
+email verification, MFA, immutable clinical audit logs, regulatory compliance certification
+and distributed auth rate limiting were not silently added by Phase 6.
+
+## Runtime lifecycle correction: MongoDB request scope
+
+The connector no longer caches live MongoDB clients across Worker fetches. Use the
+latest code when testing the first-success/subsequent-hang problem. A per-request
+AsyncLocalStorage context owns connection promises, DB handles and pools; they are
+shared only inside that request and closed in finally before returning. Transactions
+remain entirely within their owning request. No promise-warning compatibility bypass
+was added. Standalone scripts may still call `ensureIndexes(db)` with their own client;
+application `getDatabase` must run through the installed request middleware.
+
+Earlier phase reports' warm-isolate client-cache descriptions are historical, not the
+current implementation. Schema/index setup can now repeat between requests; account
+for that cost and permissions until migrations are separated deliberately. Acceptance
+must include repeated and concurrent register/login/me/discovery/history requests
+against real Atlas after a full Worker restart, with no cross-request/hung warnings.
