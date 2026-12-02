@@ -41,6 +41,13 @@ export function AuthProvider({ children }) {
     saveToken(data.token); setUser(data.user); setSessionError('');
     return data.user;
   }
-  return <AuthContext.Provider value={{ user, token, loading, sessionError, authenticate, logout, refresh }}>{children}</AuthContext.Provider>;
+  async function updateProfile(fields) {
+    const current = generation.current;
+    const data = await api('/profile', { token, method: 'PUT', body: JSON.stringify(fields) });
+    if (generation.current !== current) throw new Error('Your session changed. Please sign in again.');
+    setUser(data.user);
+    return data.user;
+  }
+  return <AuthContext.Provider value={{ user, token, loading, sessionError, authenticate, logout, refresh, updateProfile }}>{children}</AuthContext.Provider>;
 }
 export const useAuth = () => useContext(AuthContext);

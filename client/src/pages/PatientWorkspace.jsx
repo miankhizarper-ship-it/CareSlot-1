@@ -1,3 +1,4 @@
+import { clinicDate } from '../lib/clinic-date';
 import Modal from '../components/Modal';
 import DoctorCard from './DoctorCard';
 import { blankFilters, activeFilters } from '../lib/patient-filters';
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, Search, X, CalendarCheck, History, ArrowRight } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const today = clinicDate;
 export default function PatientWorkspace() {
   const { token, logout } = useAuth();
   const [tab, setTab] = useState('discover');
@@ -59,7 +60,7 @@ export default function PatientWorkspace() {
     setSlots([]); setSlot(''); setPanelError('');
     if (!panel || !date) return;
     setSlotLoading(true);
-    api(`/doctors/${panel.doctorId}/slots?date=${date}`, { token }).then(data => {
+    api(`/doctors/${panel.doctorId}/slots?date=${encodeURIComponent(date)}`, { token }).then(data => {
       if (slotRequest.current !== request) return;
       setSlots(data.slots);
       if (data.previewOnly || !data.hasSchedule) setPanelError(data.message);
@@ -82,7 +83,7 @@ export default function PatientWorkspace() {
       const message = handleError(e);
       if (e.status === 409) {
         setSlot(''); setSlots([]); setSlotLoading(true);
-        try { const data = await api(`/doctors/${panel.doctorId}/slots?date=${date}`, { token }); setSlots(data.slots); } catch (refreshError) { handleError(refreshError); }
+        try { const data = await api(`/doctors/${panel.doctorId}/slots?date=${encodeURIComponent(date)}`, { token }); setSlots(data.slots); } catch (refreshError) { handleError(refreshError); }
         finally { setSlotLoading(false); }
       }
       setPanelError(message);

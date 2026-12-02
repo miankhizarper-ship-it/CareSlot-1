@@ -25,7 +25,10 @@ export function clinicNow(now = new Date()) {
 }
 export function generateSlots(schedule, date, appointments = [], now = new Date()) {
   if (!schedule?.enabled) return [];
-  const parsed = daySchema.parse(schedule);
+  // Stored Mongo documents also contain _id, doctorId and updatedAt. Keep
+  // strict validation at the write boundary, but validate only slot fields here.
+  const { dayOfWeek, enabled, startTime, endTime, slotDurationMins } = schedule;
+  const parsed = daySchema.parse({ dayOfWeek, enabled, startTime, endTime, slotDurationMins });
   dateSchema.parse(date);
   const current = clinicNow(now);
   const format = number => `${String(Math.floor(number / 60)).padStart(2, '0')}:${String(number % 60).padStart(2, '0')}`;
