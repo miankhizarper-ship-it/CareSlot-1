@@ -1,0 +1,24 @@
+{
+  "name": "careslot",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client",
+    "worker"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w client",
+    "dev:worker": "npm run dev -w worker",
+    "build": "npm run build -w client",
+    "test": "npm run test -w worker && npm run test -w client",
+    "check:worker": "npm run check -w worker",
+    "check": "npm test && npm run build && npm run check:worker && npm run check:production",
+    "check:production": "npm run check:production -w worker"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

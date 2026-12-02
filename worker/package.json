@@ -1,0 +1,24 @@
+{
+  "name": "@careslot/worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --env \"\" --ip 0.0.0.0",
+    "deploy": "wrangler deploy --env production",
+    "check": "wrangler deploy --env \"\" --dry-run",
+    "test": "node --test",
+    "test:integration": "node scripts/smoke.mjs",
+    "check:production": "wrangler deploy --env production --dry-run",
+    "verify:live": "node --env-file-if-exists=.dev.vars scripts/verify-live.mjs"
+  },
+  "dependencies": {
+    "hono": "^4.10.0",
+    "jose": "^6.1.0",
+    "mongodb": "^6.21.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  }
+}
