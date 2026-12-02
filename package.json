@@ -12,7 +12,7 @@
     "build": "npm run build -w client",
     "test": "node --test scripts/test/*.test.mjs && npm run test -w worker && npm run test -w client",
     "check:worker": "npm run check -w worker",
-    "check": "npm test && npm run build && npm run check:worker && npm run check:production",
+    "check": "npm test && npm run build && npm run check:worker && npm run check:production && npm run check:clerk-runtime -w worker",
     "check:production": "npm run check:production -w worker",
     "dev:client": "npm run dev -w client",
     "setup:local": "node scripts/setup-local.mjs"

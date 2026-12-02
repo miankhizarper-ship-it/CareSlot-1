@@ -10,7 +10,7 @@ import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 const today = clinicDate;
 export default function PatientWorkspace() {
-  const { token, logout } = useAuth();
+  const { getToken, logout } = useAuth();
   const [tab, setTab] = useState('discover');
   const [detailId, setDetailId] = useState(null);
   const [filters, setFilters] = useState(blankFilters);
@@ -40,33 +40,33 @@ export default function PatientWorkspace() {
   const handleError = e => { if (e.status === 401) logout(); return e.message; };
   useEffect(() => {
     let active = true;
-    api('/specialties', { token }).then(data => { if (active) setSpecialties(data.specialties); }).catch(e => { if (active) setError(handleError(e)); });
+    api('/specialties', { getToken }).then(data => { if (active) setSpecialties(data.specialties); }).catch(e => { if (active) setError(handleError(e)); });
     return () => { active = false; };
-  }, [token, reload]);
+  }, [getToken, reload]);
   useEffect(() => {
     let active = true; setLoading(true); setError('');
     const params = new URLSearchParams(Object.entries(query).filter(([,v]) => v !== ''));
     params.set('page', page);
-    api(`/doctors?${params}`, { token }).then(data => { if (active) { setDoctors(data.doctors); setHasMore(data.hasMore); } }).catch(e => { if (active) setError(handleError(e)); }).finally(() => { if (active) setLoading(false); });
+    api(`/doctors?${params}`, { getToken }).then(data => { if (active) { setDoctors(data.doctors); setHasMore(data.hasMore); } }).catch(e => { if (active) setError(handleError(e)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [query, page, reload, token]);
+  }, [query, page, reload, getToken]);
   useEffect(() => {
     let active = true; setListLoading(true); setListError('');
-    api('/appointments/my', { token }).then(data => { if (active) setAppointments(data.appointments); }).catch(e => { if (active) setListError(handleError(e)); }).finally(() => { if (active) setListLoading(false); });
+    api('/appointments/my', { getToken }).then(data => { if (active) setAppointments(data.appointments); }).catch(e => { if (active) setListError(handleError(e)); }).finally(() => { if (active) setListLoading(false); });
     return () => { active = false; };
-  }, [token, reload]);
+  }, [getToken, reload]);
   useEffect(() => {
     const request = ++slotRequest.current;
     setSlots([]); setSlot(''); setPanelError('');
     if (!panel || !date) return;
     setSlotLoading(true);
-    api(`/doctors/${panel.doctorId}/slots?date=${encodeURIComponent(date)}`, { token }).then(data => {
+    api(`/doctors/${panel.doctorId}/slots?date=${encodeURIComponent(date)}`, { getToken }).then(data => {
       if (slotRequest.current !== request) return;
       setSlots(data.slots);
       if (data.previewOnly || !data.hasSchedule) setPanelError(data.message);
     }).catch(e => { if (slotRequest.current === request) setPanelError(handleError(e)); }).finally(() => { if (slotRequest.current === request) setSlotLoading(false); });
     return () => { slotRequest.current++; };
-  }, [panel, date, token, slotRevision]);
+  }, [panel, date, getToken, slotRevision]);
   function openPanel(doctor, appointment = null) {
     setReason(''); setPanelError(''); setDate(appointment?.appointmentDate >= today() ? appointment.appointmentDate : query.date || today());
     setPanel({ doctorId: doctor.id, name: doctor.name, clinicName: doctor.clinicName, fee: doctor.consultationFee, appointment });
@@ -76,14 +76,14 @@ export default function PatientWorkspace() {
     setBusy(true); setPanelError('');
     try {
       const input = { appointmentDate: date, startTime: slot };
-      await api(panel.appointment ? `/appointments/${panel.appointment.id}/reschedule` : '/appointments', { token, method: panel.appointment ? 'PATCH' : 'POST', body: JSON.stringify(panel.appointment ? input : { ...input, doctorId: panel.doctorId, reason }) });
+      await api(panel.appointment ? `/appointments/${panel.appointment.id}/reschedule` : '/appointments', { getToken, method: panel.appointment ? 'PATCH' : 'POST', body: JSON.stringify(panel.appointment ? input : { ...input, doctorId: panel.doctorId, reason }) });
       setNotice(panel.appointment ? 'Appointment rescheduled successfully.' : 'Your appointment is confirmed.');
       setPanel(null); setReload(v => v + 1); setTab('appointments');
     } catch (e) {
       const message = handleError(e);
       if (e.status === 409) {
         setSlot(''); setSlots([]); setSlotLoading(true);
-        try { const data = await api(`/doctors/${panel.doctorId}/slots?date=${encodeURIComponent(date)}`, { token }); setSlots(data.slots); } catch (refreshError) { handleError(refreshError); }
+        try { const data = await api(`/doctors/${panel.doctorId}/slots?date=${encodeURIComponent(date)}`, { getToken }); setSlots(data.slots); } catch (refreshError) { handleError(refreshError); }
         finally { setSlotLoading(false); }
       }
       setPanelError(message);
@@ -91,7 +91,7 @@ export default function PatientWorkspace() {
   }
   async function cancel() {
     if (busy) return; setBusy(true); setListError('');
-    try { await api(`/appointments/${cancelId}/cancel`, { token, method: 'PATCH' }); setNotice('Appointment cancelled.'); setCancelId(null); setReload(v => v + 1); }
+    try { await api(`/appointments/${cancelId}/cancel`, { getToken, method: 'PATCH' }); setNotice('Appointment cancelled.'); setCancelId(null); setReload(v => v + 1); }
     catch (e) { setListError(handleError(e)); setCancelId(null); }
     finally { setBusy(false); }
   }

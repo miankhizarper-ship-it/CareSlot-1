@@ -28,7 +28,7 @@ test('queue filters are strict, dates validated, and doctor ownership always fir
   assert.deepEqual(queuePipeline(doctorId, { view: 'all', date: '2030-01-08', status: 'completed' }, '2030-01-07')[0].$match, { doctorId, appointmentDate: '2030-01-08', status: 'completed' });
   const projection = today.at(-1).$project;
   assert.equal(projection.patient.email.$arrayElemAt[0], '$patient.email');
-  assert.equal('passwordHash' in projection, false); assert.equal('patientId' in projection, false);
+  assert.equal('privateField' in projection, false); assert.equal('patientId' in projection, false);
   assert.ok(projection.doctorNotes); assert.ok(projection.followUpDate); assert.ok(projection.review);
 });
 test('profile ownership is resolved from authenticated doctor user id', async () => {

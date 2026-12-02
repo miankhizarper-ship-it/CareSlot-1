@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { getUsers } from '../db/mongo.js';
 import { requireAuth } from '../middleware/auth.js';
-import { safeUser } from '../lib/auth.js';
+import { safeUser } from '../lib/user.js';
 import { parseBody, userProfileSchema } from '../lib/validation.js';
 
 export function createProfileRoutes({ authenticate = requireAuth, usersFor = getUsers } = {}) {
