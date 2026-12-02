@@ -68,3 +68,31 @@
 @media(max-width:420px){.dashboard-shell .dashboard-content{padding-inline:12px}.dashboard-shell .dashboard-header{padding-inline:8px}.dashboard-header .breadcrumb{display:none}.dashboard-welcome .muted{font-size:11px}.doctor-result-card{padding:15px}.patient-tab{padding-inline:10px}.patient-pagination button{padding-inline:9px}.patient-pagination span{padding-inline:11px}}
 @media(max-height:520px){.dashboard-shell .dashboard-sidebar{padding-top:12px;padding-bottom:12px}.sidebar-toggle{margin-top:10px}.sidebar-navigation{margin-top:14px}.dashboard-shell .sidebar-bottom{padding-top:10px}}
 .patient-filter-card>*{min-width:0}.patient-workspace .patient-filter-card input,.patient-workspace .patient-filter-card select{min-width:0}
+
+/* Native dialogs live in the top layer, independent of sidebar stacking. */
+.care-modal{position:fixed;inset:0;margin:auto;width:min(620px,calc(100% - 28px));max-width:none;max-height:calc(100dvh - 40px);padding:0;border:1px solid #e1e8de;border-radius:16px;background:#fff;color:#203d35;box-shadow:0 24px 90px #092b2840;overflow:hidden}
+.care-modal[open]{display:flex;flex-direction:column}
+.care-modal::backdrop{background:rgb(10 35 27 / .56)}
+.care-modal .modal-content{min-height:0;scrollbar-gutter:stable}
+.modal-close{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:33px;height:33px;border-radius:8px;color:#7d9081;background:#f4f7f1}
+.modal-close:hover{background:#eaf2e6;color:#15573f}
+.care-modal .primary{background:#15573f;min-height:42px}
+.care-modal .modal-content>form>.primary{width:100%}
+.appointment-group{overflow:hidden;border:1px solid #e1e8de;border-radius:12px;background:white;box-shadow:0 2px 5px #174f4303}
+.appointment-status{display:inline-block;padding:5px 9px;border-radius:6px;background:#f1f4ee;color:#7b8d70;text-transform:capitalize;font-size:10px;font-weight:500}
+.appointment-status-confirmed{background:#eaf3e8;color:#487544}.appointment-status-completed{background:#e8f3ef;color:#2c7560}.appointment-status-cancelled{background:#fbefec;color:#a46c62}.appointment-status-no_show{background:#fbf4e6;color:#a1854a}
+/* Only the outer rail width may animate. All inner anchors keep their position. */
+.dashboard-shell .dashboard-main{transition:none}
+.dashboard-shell .dashboard-sidebar,.dashboard-shell.sidebar-expanded .dashboard-sidebar{padding-inline:12px}
+.dashboard-sidebar *{transition:none!important;animation:none!important}
+.dashboard-shell .sidebar-brand-row{width:200px}
+.dashboard-shell.sidebar-collapsed .dashboard-sidebar .brand{font-size:0!important}
+.dashboard-shell.sidebar-collapsed .dashboard-sidebar .brand-dot{display:none}
+.dashboard-shell .sidebar-brand-row .brand-icon{margin-right:9px}
+.dashboard-shell .workspace-label{height:12px;line-height:12px;margin:0 0 14px 11px}
+.dashboard-shell.sidebar-collapsed .workspace-label{display:block!important;visibility:hidden}
+.dashboard-shell .nav-current,.dashboard-shell.sidebar-collapsed .nav-current{justify-content:flex-start;width:200px;height:43px;padding:12px 10px}
+.dashboard-shell .sidebar-footer{margin-top:auto;border-top:1px solid #edf1eb;padding-top:13px;flex-shrink:0}
+.dashboard-shell .sidebar-footer .sidebar-bottom,.dashboard-shell.sidebar-collapsed .sidebar-footer .sidebar-bottom{justify-content:flex-start;width:200px;margin:0;padding:0 10px;border:0;min-height:24px}
+.dashboard-shell .sidebar-footer .sidebar-toggle,.dashboard-shell.sidebar-collapsed .sidebar-footer .sidebar-toggle{justify-content:flex-start;width:200px;margin-top:8px;padding:8px 10px}
+@media(max-width:480px){.care-modal{width:calc(100% - 20px);max-height:calc(100dvh - 24px);border-radius:13px}}
