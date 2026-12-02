@@ -1,0 +1,21 @@
+name = "careslot-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+MONGODB_DB_NAME = "careslot"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+# Store MONGODB_URI and JWT_SECRET using wrangler secret put in production.
+# For local development copy .dev.vars.example to .dev.vars.
+
+# Deploy using npm run deploy -w worker (explicit production environment).
+# Set production secrets separately: wrangler secret put NAME --env production.
+[env.production]
+name = "careslot-api-production"
+[env.production.vars]
+ENVIRONMENT = "production"
+MONGODB_DB_NAME = "careslot"
+# Set to exact deployed frontend origins before production deployment (no trailing slash).
+# Empty is intentionally fail-closed for browser cross-origin access.
+ALLOWED_ORIGINS = ""
