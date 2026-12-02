@@ -85,3 +85,10 @@ test('CORS allows PUT for schedule/profile', async () => {
   const response=await app.request('/api/doctors/me/schedule',{method:'OPTIONS',headers:{Origin:'http://localhost:5173','Access-Control-Request-Method':'PUT'}},{});
   assert.equal(response.status,204);assert.match(response.headers.get('Access-Control-Allow-Methods'),/PUT/);
 });
+
+test('persisted schedule metadata does not break slot generation; write schemas stay strict', () => {
+  const stored = { ...day, _id: 'mongo-id', doctorId: 'doctor-id', updatedAt: new Date() };
+  assert.deepEqual(generateSlots(stored, '2030-01-07', [], now), generateSlots(day, '2030-01-07', [], now));
+  assert.equal(scheduleSchema.safeParse({ days: emptyWeek().map(item => ({ ...item, _id: 'forbidden' })) }).success, false);
+  assert.throws(() => generateSlots({ ...stored, slotDurationMins: 0 }, '2030-01-07', [], now));
+});

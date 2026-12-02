@@ -13,3 +13,10 @@ export async function parseBody(c, schema) {
   const result = schema.safeParse(body);
   return result.success ? { data: result.data } : { error: result.error.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`).join('; ') };
 }
+
+// Email is the login identity and deliberately read-only in this editor.
+export const userProfileSchema = z.object({
+  name: registerSchema.shape.name,
+  phone: registerSchema.shape.phone.unwrap(),
+  city: z.string().trim().max(100),
+}).strict();

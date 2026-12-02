@@ -1,3 +1,4 @@
+import { profileRoutes } from './routes/profile.js';
 import { mongoRequestScope } from './db/request-scope.js';
 import { HTTPException } from 'hono/http-exception';
 import { allowedOrigins } from './lib/config.js';
@@ -64,6 +65,7 @@ app.post('/api/auth/login', async (c) => {
   return c.json({ success: true, data: { token: await signToken(user, c.env), user: safeUser(user) } });
 });
 app.get('/api/auth/me', requireAuth, (c) => c.json({ success: true, data: { user: safeUser(c.get('user')) } }));
+app.route('/api/profile', profileRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/specialties', specialtyRoutes);
 app.route('/api/doctors', doctorRoutes);
