@@ -1,3 +1,4 @@
+import { mongoRequestScope } from './db/request-scope.js';
 import { HTTPException } from 'hono/http-exception';
 import { allowedOrigins } from './lib/config.js';
 import { adminRoutes } from './routes/admin.js';
@@ -14,6 +15,7 @@ import { loginSchema, registerSchema, parseBody } from './lib/validation.js';
 import { requireAuth } from './middleware/auth.js';
 
 const app = new Hono();
+app.use('/api/*', (_c, next) => mongoRequestScope.run(next));
 app.use('*', secureHeaders());
 app.use('/api/*', cors({
   origin: (origin, c) => {

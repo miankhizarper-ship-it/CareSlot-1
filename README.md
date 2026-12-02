@@ -536,3 +536,49 @@ orphaned references should be repaired before operational reporting.
   and configure rotated Atlas credentials, database name and a random JWT secret privately.
 - Missing configuration or unreachable Atlas still prevents real login/registration.
   Confirm `/api/health` returns 200 before testing successful authentication.
+
+### Windows: missing private configuration / auth 503
+
+From the project root in Command Prompt:
+
+```bat
+npm run setup:local
+notepad worker\.dev.vars
+```
+
+Setup generates a random JWT secret locally and does not overwrite an existing file.
+Replace MONGODB_URI's example with your real Atlas URI; keep the other entries and
+save as `.dev.vars` (not `.dev.vars.txt`). URL-encode password punctuation and never
+paste a Markdown/mailto link as the URI. Rotate passwords previously shared in chat.
+
+Then run `npm run dev`. The launcher now stops early if `.dev.vars` is missing,
+instead of starting a known-unconfigured auth API. The Windows launcher invokes npm
+through Node without `shell: true`, avoiding DEP0190. Windows runtime testing is still
+required; development here uses Linux.
+
+Open `http://localhost:5173/api/health`: require HTTP 200 / database connected before
+expecting registration or login to succeed. If it remains 503, inspect Atlas Network
+Access, database-user permissions/credentials and Worker connectivity. Existence of a
+config file alone does not prove a valid database connection. The React DevTools message
+is informational; the documented whatwg-url warning is separate from missing config.
+
+### Workers: first request works, later requests hang / return runtime 500
+
+A successful first registration followed by cross-request promise warnings and
+`Workers runtime canceled this request ... hung` is different from missing config.
+MongoDB sockets/pools cannot be retained in isolate-global state across Worker requests.
+The connector now uses AsyncLocalStorage request scope: parallel operations within one
+API request share a client, but each new request gets its own connection; all clients
+are closed before the request middleware completes, including failures. Poll monitoring
+is used rather than retaining streaming monitors. This supersedes earlier phase notes
+about warm-isolate client caching. Index initialization remains idempotent per database
+handle and can run again in later requests (additional latency/DB setup calls).
+
+Do not use `no_handle_cross_request_promise_resolution` as a substitute for fixing
+request-owned I/O. The whatwg-url build warning is separate and still documented.
+After updating, fully stop/restart Wrangler; hot reload is not a sufficient test of
+old cached pools. Verify multiple sequential and parallel API requests locally with
+real Atlas. Existing successfully created accounts should not be deleted: try login
+with their original credentials; repeated registration with the same email should 409.
+This runtime fix has unit/contract coverage and a Worker bundle check, but still needs
+Windows + actual Atlas regression verification.

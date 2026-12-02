@@ -221,3 +221,19 @@ zero findings, which is not a blanket security guarantee.
 **Do not label production ready until the unchecked live items pass.** Password recovery,
 email verification, MFA, immutable clinical audit logs, regulatory compliance certification
 and distributed auth rate limiting were not silently added by Phase 6.
+
+## Runtime lifecycle correction: MongoDB request scope
+
+The connector no longer caches live MongoDB clients across Worker fetches. Use the
+latest code when testing the first-success/subsequent-hang problem. A per-request
+AsyncLocalStorage context owns connection promises, DB handles and pools; they are
+shared only inside that request and closed in finally before returning. Transactions
+remain entirely within their owning request. No promise-warning compatibility bypass
+was added. Standalone scripts may still call `ensureIndexes(db)` with their own client;
+application `getDatabase` must run through the installed request middleware.
+
+Earlier phase reports' warm-isolate client-cache descriptions are historical, not the
+current implementation. Schema/index setup can now repeat between requests; account
+for that cost and permissions until migrations are separated deliberately. Acceptance
+must include repeated and concurrent register/login/me/discovery/history requests
+against real Atlas after a full Worker restart, with no cross-request/hung warnings.

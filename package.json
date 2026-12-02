@@ -10,11 +10,12 @@
     "dev": "node scripts/dev.mjs",
     "dev:worker": "npm run dev -w worker",
     "build": "npm run build -w client",
-    "test": "npm run test -w worker && npm run test -w client",
+    "test": "node --test scripts/test/*.test.mjs && npm run test -w worker && npm run test -w client",
     "check:worker": "npm run check -w worker",
     "check": "npm test && npm run build && npm run check:worker && npm run check:production",
     "check:production": "npm run check:production -w worker",
-    "dev:client": "npm run dev -w client"
+    "dev:client": "npm run dev -w client",
+    "setup:local": "node scripts/setup-local.mjs"
   },
   "overrides": {
     "ws": "^8.23.0"
