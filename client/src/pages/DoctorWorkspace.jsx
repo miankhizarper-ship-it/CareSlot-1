@@ -6,7 +6,7 @@ const week = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const emptyWeek = () => week.map((_, dayOfWeek) => ({ dayOfWeek, enabled: false, startTime: '09:00', endTime: '17:00', slotDurationMins: 20 }));
 const blank = { specialtyId: '', clinicName: '', city: '', bio: '', experienceYears: 0, consultationFee: 0 };
 export default function DoctorWorkspace() {
-  const { getToken, logout } = useAuth();
+  const { token, logout } = useAuth();
   const [form, setForm] = useState(blank);
   const [profile, setProfile] = useState(null);
   const [specialties, setSpecialties] = useState([]);
@@ -24,33 +24,33 @@ export default function DoctorWorkspace() {
     async function load() {
       setLoading(true); setError('');
       try {
-        const [catalog, own] = await Promise.all([api('/specialties', { getToken }), api('/doctors/me', { getToken })]);
+        const [catalog, own] = await Promise.all([api('/specialties', { token }), api('/doctors/me', { token })]);
         if (!active) return;
         setSpecialties(catalog.specialties); setProfile(own.profile);
         if (own.profile) {
           setForm(Object.fromEntries(Object.keys(blank).map(key => [key, own.profile[key]])));
-          const schedule = await api('/doctors/me/schedule', { getToken });
+          const schedule = await api('/doctors/me/schedule', { token });
           if (active) setDays(schedule.days);
         }
       } catch (e) { if (active) onError(e); } finally { if (active) setLoading(false); }
     }
     load(); return () => { active = false; };
-  }, [getToken, reload]);
+  }, [token, reload]);
   async function save(event, section) {
     event.preventDefault(); setBusy(section); setError(''); setNotice(''); setPreview(null);
     try {
       if (section === 'profile') {
-        const result = await api('/doctors/me', { getToken, method: 'PUT', body: JSON.stringify(form) });
+        const result = await api('/doctors/me', { token, method: 'PUT', body: JSON.stringify(form) });
         setProfile(result.profile); setNotice('Profile saved. Your details are pending verification.');
       } else {
-        const result = await api('/doctors/me/schedule', { getToken, method: 'PUT', body: JSON.stringify({ days }) });
+        const result = await api('/doctors/me/schedule', { token, method: 'PUT', body: JSON.stringify({ days }) });
         setDays(result.days); setNotice('Weekly schedule saved. Preview a date to check your slots.');
       }
     } catch (e) { onError(e); } finally { setBusy(''); }
   }
   async function loadPreview(event) {
     event.preventDefault(); setBusy('preview'); setError(''); setPreview(null);
-    try { setPreview(await api(`/doctors/${profile.id}/slots?date=${date}`, { getToken })); }
+    try { setPreview(await api(`/doctors/${profile.id}/slots?date=${date}`, { token })); }
     catch (e) { onError(e); } finally { setBusy(''); }
   }
   const change = event => setForm({ ...form, [event.target.name]: event.target.type === 'number' ? Number(event.target.value) : event.target.value });

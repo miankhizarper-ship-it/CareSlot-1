@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
-function VisitEditor({ visit, getToken, onUpdate, onUnauthorized }) {
+function VisitEditor({ visit, token, onUpdate, onUnauthorized }) {
   const [notes, setNotes] = useState(visit.doctorNotes || '');
   const [followUp, setFollowUp] = useState(visit.followUpDate || '');
   const [pendingStatus, setPendingStatus] = useState('');
@@ -12,7 +12,7 @@ function VisitEditor({ visit, getToken, onUpdate, onUnauthorized }) {
   async function mutate(action, input) {
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await api(`/appointments/${visit.id}/${action}`, { getToken, method: 'PATCH', body: JSON.stringify(input) });
+      const result = await api(`/appointments/${visit.id}/${action}`, { token, method: 'PATCH', body: JSON.stringify(input) });
       onUpdate(result.appointment);
       setNotice(action === 'notes' ? 'Visit notes saved and shared with this patient.' : 'Appointment status updated.');
       setPendingStatus('');
@@ -37,7 +37,7 @@ function VisitEditor({ visit, getToken, onUpdate, onUnauthorized }) {
   </article>;
 }
 export default function DoctorQueue() {
-  const { getToken, logout } = useAuth();
+  const { token, logout } = useAuth();
   const [filters, setFilters] = useState({ view: 'today', status: '', date: '' });
   const [visits, setVisits] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,12 +46,12 @@ export default function DoctorQueue() {
   useEffect(() => {
     let active = true; setLoading(true); setError('');
     const params = new URLSearchParams(Object.entries(filters).filter(([,v]) => v));
-    api(`/appointments/doctor?${params}`, { getToken }).then(data => { if (active) setVisits(data.appointments); }).catch(e => { if (!active) return; if (e.status === 401) logout(); else setError(e.message); }).finally(() => { if (active) setLoading(false); });
+    api(`/appointments/doctor?${params}`, { token }).then(data => { if (active) setVisits(data.appointments); }).catch(e => { if (!active) return; if (e.status === 401) logout(); else setError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [getToken, filters, reload]);
+  }, [token, filters, reload]);
   return <section className="profile-card space-y-5"><div><h2 className="text-xl font-semibold">Appointment queue</h2><p className="muted">Your patients, visit notes and follow-ups. Times use Asia/Karachi.</p></div>
     <div className="grid gap-4 sm:grid-cols-3"><label>View<select value={filters.view} onChange={e => setFilters({ ...filters, view: e.target.value, date: '' })}><option value="today">Today</option><option value="upcoming">Upcoming dates</option><option value="all">All appointments</option></select></label><label>Status<select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">All statuses</option>{['confirmed', 'completed', 'cancelled', 'no_show', 'pending'].map(status => <option value={status} key={status}>{status.replace('_', ' ')}</option>)}</select></label><label>Specific date (overrides view)<input type="date" value={filters.date} onChange={e => setFilters({ ...filters, date: e.target.value })}/></label></div>
     <button className="text-xs underline" onClick={() => setReload(v => v + 1)}>Refresh queue</button>
-    {loading ? <p role="status" className="text-sm text-stone-500">Loading appointments…</p> : error ? <div role="alert" className="error-box">{error}<button className="ml-3 underline" onClick={() => setReload(v => v + 1)}>Retry</button></div> : !visits.length ? <p className="rounded-lg bg-stone-50 p-5 text-sm text-stone-500">No appointments match these filters.</p> : <div className="space-y-4">{visits.map(visit => <VisitEditor key={visit.id} visit={visit} getToken={getToken} onUnauthorized={logout} onUpdate={updated => setVisits(current => current.map(item => item.id === updated.id ? { ...item, ...updated } : item))}/>)}</div>}
+    {loading ? <p role="status" className="text-sm text-stone-500">Loading appointments…</p> : error ? <div role="alert" className="error-box">{error}<button className="ml-3 underline" onClick={() => setReload(v => v + 1)}>Retry</button></div> : !visits.length ? <p className="rounded-lg bg-stone-50 p-5 text-sm text-stone-500">No appointments match these filters.</p> : <div className="space-y-4">{visits.map(visit => <VisitEditor key={visit.id} visit={visit} token={token} onUnauthorized={logout} onUpdate={updated => setVisits(current => current.map(item => item.id === updated.id ? { ...item, ...updated } : item))}/>)}</div>}
   </section>;
 }

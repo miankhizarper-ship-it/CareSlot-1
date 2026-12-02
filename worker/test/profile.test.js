@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { ObjectId } from 'mongodb';
 import { createProfileRoutes } from '../src/routes/profile.js';
 import { userProfileSchema } from '../src/lib/validation.js';
-const owner = { _id: new ObjectId(), name: 'Patient One', email: 'patient@example.test', role: 'patient', privateField: 'private', isActive: true };
+const owner = { _id: new ObjectId(), name: 'Patient One', email: 'patient@example.test', role: 'patient', passwordHash: 'private', isActive: true };
 function fixture() {
   const calls = [];
   const routes = createProfileRoutes({
@@ -21,12 +21,12 @@ test('profile reads safe fields and updates only authenticated owner', async () 
   const { app, calls } = fixture();
   const read = await (await app.request('/profile')).json();
   assert.equal(read.data.user.email, owner.email);
-  assert.equal(read.data.user.privateField, undefined);
+  assert.equal(read.data.user.passwordHash, undefined);
   const response = await app.request('/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '  Updated Patient  ', phone: '+92 300 1234567', city: ' Peshawar ' }) });
   assert.equal(response.status, 200);
   const { user } = (await response.json()).data;
   assert.equal(user.name, 'Updated Patient'); assert.equal(user.city, 'Peshawar');
-  assert.equal(user.role, 'patient'); assert.equal(user.email, owner.email); assert.equal(user.privateField, undefined);
+  assert.equal(user.role, 'patient'); assert.equal(user.email, owner.email); assert.equal(user.passwordHash, undefined);
   assert.deepEqual(calls[0][0], { _id: owner._id, isActive: { $ne: false } });
   assert.equal(calls[0][1].$set.role, undefined);
 });

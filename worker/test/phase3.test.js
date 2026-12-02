@@ -29,7 +29,7 @@ test('discovery validates fee/date/pagination and treats regex metacharacters li
   assert.deepEqual(pipeline[0].$match,{verificationStatus:'approved',city:{$regex:'^City\\.\\*$',$options:'i'},consultationFee:{$lte:2500}});
   assert.ok(pipeline.some(stage=>stage.$match?.['account.role']==='doctor'));
   const projection=pipeline.at(-1).$project;
-  assert.equal(projection.name,'$account.name');assert.equal('privateField' in projection,false);assert.equal('email' in projection,false);assert.equal('account' in projection,false);
+  assert.equal(projection.name,'$account.name');assert.equal('passwordHash' in projection,false);assert.equal('email' in projection,false);assert.equal('account' in projection,false);
 });
 test('specialty discovery supports id and slug/name; q searches all public fields',()=>{
   const pipeline=publicDoctorPipeline({specialty:doctorId.toString(),q:'heart'});

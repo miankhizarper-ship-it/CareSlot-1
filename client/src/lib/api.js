@@ -3,12 +3,7 @@ const base = configured.replace(/\/$/, '').replace(/(?:\/api)?$/, '/api');
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
-export async function api(path, { getToken, ...options } = {}) {
-  let token;
-  if (getToken) {
-    try { token = await getToken(); } catch { throw new ApiError('Your session has expired. Please sign in again.', 401); }
-    if (!token) throw new ApiError('Authentication required. Please sign in again.', 401);
-  }
+export async function api(path, { token, ...options } = {}) {
   let response;
   try {
     response = await fetch(`${base}${path}`, {

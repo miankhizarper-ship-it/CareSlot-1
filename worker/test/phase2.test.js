@@ -44,7 +44,7 @@ test('all canonical non-cancelled statuses occupy partial unique index; compound
   assert.deepEqual(appointment[1],{doctorId:1,appointmentDate:1,startTime:1});
   assert.equal(appointment[2].unique,true);
   assert.deepEqual(appointment[2].partialFilterExpression.status.$in,appointmentStatuses.filter(s=>s!=='cancelled'));
-  assert.equal(indexDefinitions.length,8);
+  assert.equal(indexDefinitions.length,7);
   assert.deepEqual(indexDefinitions.find(([name])=>name==='doctor_schedules')[1],{doctorId:1,dayOfWeek:1});
 });
 test('appointment schema creates or updates validator and does not swallow errors', async () => {

@@ -11,7 +11,6 @@ export const appointmentValidator = { $jsonSchema: {
   },
 } };
 export const indexDefinitions = [
-  ['users', { clerkUserId: 1 }, { unique: true, name: 'users_clerk_id_unique', partialFilterExpression: { clerkUserId: { $type: 'string' } } }],
   ['reviews', { appointmentId: 1 }, { unique: true, name: 'review_appointment_unique' }],
   ['users', { email: 1 }, { unique: true, name: 'users_email_unique', collation: { locale: 'en', strength: 2 } }],
   ['specialties', { slug: 1 }, { unique: true, name: 'specialties_slug_unique' }],

@@ -10,19 +10,15 @@
     "test": "node --test",
     "test:integration": "node scripts/smoke.mjs",
     "check:production": "wrangler deploy --env production --dry-run",
-    "verify:live": "node --env-file-if-exists=.dev.vars scripts/verify-live.mjs",
-    "check:clerk-runtime": "node scripts/check-clerk-runtime.mjs"
+    "verify:live": "node --env-file-if-exists=.dev.vars scripts/verify-live.mjs"
   },
   "dependencies": {
-    "@clerk/backend": "^3.34.0",
     "hono": "^4.10.0",
+    "jose": "^6.1.0",
     "mongodb": "^6.21.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2",
-    "jose": "^6.2.19",
-    "miniflare": "5.20261129.0-beta",
     "wrangler": "^4.50.0"
   }
 }
