@@ -1,11 +1,12 @@
+import DoctorCard from './DoctorCard';
+import { blankFilters, activeFilters } from '../lib/patient-filters';
 import VisitHistory from './VisitHistory';
 import DoctorDetails from './DoctorDetails';
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, MapPin, Search, Stethoscope, X } from 'lucide-react';
+import { CalendarDays, Search, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-const blankFilters = { specialty: '', city: '', maxFee: '', q: '', date: '' };
 export default function PatientWorkspace() {
   const { token, logout } = useAuth();
   const [tab, setTab] = useState('discover');
@@ -94,26 +95,31 @@ export default function PatientWorkspace() {
     catch (e) { setListError(handleError(e)); setCancelId(null); }
     finally { setBusy(false); }
   }
+  const pills = activeFilters(query, specialties);
+  function clearFilters() { setFilters({ ...blankFilters }); setQuery({ ...blankFilters }); setPage(1); }
+  function removeFilter(key) { setFilters(value => ({ ...value, [key]: '' })); setQuery(value => ({ ...value, [key]: '' })); setPage(1); }
   const current = new Date();
   const upcoming = item => item.status === 'confirmed' && new Date(`${item.appointmentDate}T${item.startTime}:00+05:00`) > current;
   const groups = [ ['Upcoming appointments', appointments.filter(upcoming).sort((a,b) => `${a.appointmentDate}${a.startTime}`.localeCompare(`${b.appointmentDate}${b.startTime}`))], ['Past & cancelled', appointments.filter(item => !upcoming(item))] ];
-  return <div className="patient-workspace mt-7 space-y-6">
-    <div className="flex flex-wrap gap-2 border-b border-stone-200 pb-4">{[['discover','Find a doctor'],['appointments','My appointments']].map(([key,label]) => <button key={key} className={`rounded-lg px-5 py-3 text-sm ${tab === key ? 'bg-emerald-800 text-white' : 'bg-white text-stone-500'}`} onClick={() => setTab(key)}>{label}</button>)}</div>
+  return <div className="patient-workspace mt-5 space-y-5">
+    <nav aria-label="Patient workspace" className="patient-tabs flex gap-1 border-b border-stone-200">{[['discover','Find a doctor'],['appointments','My appointments']].map(([key,label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} className={`patient-tab px-4 py-3 text-sm ${tab === key ? 'bg-emerald-800 text-white' : 'bg-white text-stone-500'}`} onClick={() => setTab(key)}>{label}</button>)}</nav>
     {notice && <div role="status" className="rounded-lg bg-green-50 p-4 text-sm text-green-800">{notice}<button className="float-right" onClick={() => setNotice('')} aria-label="Dismiss confirmation"><X size={16}/></button></div>}
     {tab === 'discover' ? <>
-      <div><h2 className="text-2xl font-semibold">Find your next care connection.</h2><p className="muted">Explore verified doctors and choose a time that works for you.</p></div>
-      <form className="profile-card grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={e => { e.preventDefault(); setPage(1); setQuery({ ...filters }); }}>
+      <div><h2 className="text-xl font-semibold tracking-tight">Find your next care connection.</h2><p className="muted">Explore verified doctors and choose a time that works for you.</p></div>
+      <form className="profile-card patient-filter-card grid grid-cols-1 items-end gap-4 md:grid-cols-3" onSubmit={e => { e.preventDefault(); setPage(1); setQuery({ ...filters }); }}>
         <label>Search<input placeholder="Doctor, clinic or specialty" maxLength={100} value={filters.q} onChange={e => setFilters({ ...filters, q:e.target.value })}/></label>
         <label>Specialty<select value={filters.specialty} onChange={e => setFilters({ ...filters, specialty:e.target.value })}><option value="">All specialties</option>{specialties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>City<input placeholder="e.g. Peshawar" maxLength={100} value={filters.city} onChange={e => setFilters({ ...filters, city:e.target.value })}/></label>
-        <label>Maximum fee (PKR)<input type="number" min="0" max="1000000" value={filters.maxFee} onChange={e => setFilters({ ...filters, maxFee:e.target.value })} placeholder="Any fee"/></label>
-        <label>Availability date (optional)<input type="date" min={today()} value={filters.date} onChange={e => setFilters({ ...filters, date:e.target.value })}/></label>
-        <div className="flex gap-2"><button className="primary" type="submit"><Search size={15}/>Search</button><button type="button" className="text-xs underline" onClick={() => {setFilters(blankFilters);setQuery(blankFilters);setPage(1);}}>Reset</button></div>
+        <label>Max fee (PKR)<input type="number" min="0" max="1000000" value={filters.maxFee} onChange={e => setFilters({ ...filters, maxFee:e.target.value })} placeholder="Any fee"/></label>
+        <label>Preferred date<input type="date" min={today()} value={filters.date} onChange={e => setFilters({ ...filters, date:e.target.value })}/></label>
+        <div className="flex w-full items-center justify-end gap-2"><button className="primary flex-1 md:flex-none md:min-w-28" type="submit"><Search size={15}/>Search</button><button type="button" className="filter-reset flex-1 md:flex-none" onClick={clearFilters}>Reset</button></div>
       </form>
       {error && <div role="alert" className="error-box">{error}<button className="ml-3 underline" onClick={() => setReload(v => v+1)}>Retry</button></div>}
-      {loading ? <div role="status" className="grid gap-4 md:grid-cols-2">{[1,2].map(key=><div key={key} className="h-56 animate-pulse rounded-xl bg-stone-100"/>)}<span className="sr-only">Loading doctors…</span></div> : error ? null : !doctors.length ? <div className="profile-card text-sm text-stone-500">No verified doctors match these filters. Try another specialty or city.</div> : <div className="grid gap-4 md:grid-cols-2">{doctors.map(doctor => <article key={doctor.id} className="profile-card space-y-3"><div className="flex items-center gap-3"><div className="rounded-full bg-green-50 p-3 text-emerald-800"><Stethoscope size={23}/></div><div><h3 className="font-semibold">{doctor.name}</h3><p className="text-xs text-stone-500">{doctor.specialty.name}</p></div></div><p className="text-xs text-stone-500">{doctor.experienceYears} years experience · {doctor.reviewCount ? `${doctor.ratingAvg.toFixed(1)} / 5 (${doctor.reviewCount} reviews)` : 'No reviews yet'}</p><p className="text-sm">{doctor.clinicName}</p><p className="flex items-center gap-1 text-xs text-stone-500"><MapPin size={13}/>{doctor.city}</p><div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-4"><strong className="text-sm">PKR {doctor.consultationFee}</strong><button className="primary" disabled={busy} onClick={() => openPanel(doctor)}>Select slot</button></div><button className="text-xs text-emerald-800 underline" onClick={() => setDetailId(doctor.id)}>View details & reviews</button>{doctor.reviews?.length > 0 && <p className="text-xs text-stone-500">Latest review: {doctor.reviews[0].rating}/5 · {doctor.reviews[0].comment || 'No comment'}</p>}{doctor.availableSlotCount !== undefined && <p className="text-xs text-emerald-700">{doctor.availableSlotCount} open slots on {query.date}</p>}</article>)}</div>}
+      <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-semibold text-stone-700">{loading ? 'Finding your care…' : 'Doctor results'}{!loading && !error && <span className="ml-2 font-normal text-stone-400">{doctors.length} on this page</span>}</h3><span className="text-xs text-stone-400">Verified professionals. Personal care.</span></div>
+      {pills.length > 0 && <div aria-label="Active filters" className="flex flex-wrap items-center gap-2">{pills.map(pill => <button key={pill.key} onClick={() => removeFilter(pill.key)} aria-label={`Remove ${pill.label} filter: ${pill.value}`} className="active-filter-pill"><span className="text-emerald-700/70">{pill.label}:</span> <span className="max-w-48 truncate">{pill.value}</span><X size={12}/></button>)}<button onClick={clearFilters} className="px-2 py-1 text-xs font-medium text-emerald-800 hover:underline">Clear all</button></div>}
+      {loading ? <div role="status" className="grid grid-cols-1 gap-4 lg:grid-cols-2">{[1,2].map(key=><div key={key} className="h-56 animate-pulse rounded-xl bg-stone-100"/>)}<span className="sr-only">Loading doctors…</span></div> : error ? null : !doctors.length ? <div className="profile-card text-sm text-stone-500">No verified doctors match these filters. Try another specialty or city.</div> : <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{doctors.map(doctor => <DoctorCard key={doctor.id} doctor={doctor} busy={busy} date={query.date} onSelect={() => openPanel(doctor)} onDetails={() => setDetailId(doctor.id)}/>)}</div>}
       {detailId && <DoctorDetails id={detailId} onClose={() => setDetailId(null)}/>}
-      <div className="flex items-center justify-between text-xs"><button disabled={page===1 || loading} onClick={()=>setPage(v=>v-1)}>← Previous</button><span>Page {page}</span><button disabled={!hasMore || loading} onClick={()=>setPage(v=>v+1)}>Next →</button></div>
+      <nav aria-label="Doctor results pagination" className="flex justify-center pt-2"><div className="patient-pagination inline-flex items-center"><button disabled={page===1 || loading} onClick={()=>setPage(v=>v-1)}>← Previous</button><span aria-live="polite">Page {page}</span><button disabled={!hasMore || loading} onClick={()=>setPage(v=>v+1)}>Next →</button></div></nav>
     </> : <>
       <h2 className="text-2xl font-semibold">Your care, all in one place.</h2><p className="muted">Appointment times use Asia/Karachi. No payment is collected here.</p>
       {listError && <div role="alert" className="error-box">{listError}<button className="ml-3 underline" onClick={()=>setReload(v=>v+1)}>Retry</button></div>}
