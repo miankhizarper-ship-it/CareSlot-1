@@ -1,27 +1,7 @@
 import { indexDefinitions, ensureAppointmentSchema, seedSpecialties } from './schema.js';
-import { MongoClient } from 'mongodb';
-let cached;
+import { mongoRequestScope } from './request-scope.js';
 
-export async function getDatabase(env) {
-  if (!env.MONGODB_URI || !env.MONGODB_DB_NAME) throw new Error('Database configuration missing');
-  if (!cached || cached.uri !== env.MONGODB_URI) {
-    const client = new MongoClient(env.MONGODB_URI, {
-      maxPoolSize: 5, minPoolSize: 0, maxIdleTimeMS: 60000,
-      serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000,
-    });
-    const entry = { uri: env.MONGODB_URI, client, databases: new Map() };
-    entry.connection = client.connect().catch(async (error) => {
-      if (cached === entry) cached = undefined;
-      await client.close().catch(() => {});
-      throw error;
-    });
-    cached = entry;
-  }
-  const entry = cached;
-  await entry.connection;
-  if (!entry.databases.has(env.MONGODB_DB_NAME)) entry.databases.set(env.MONGODB_DB_NAME, entry.client.db(env.MONGODB_DB_NAME));
-  return entry.databases.get(env.MONGODB_DB_NAME);
-}
+export const getDatabase = (env) => mongoRequestScope.database(env);
 
 const indexes = new WeakMap();
 export function ensureIndexes(db) {
