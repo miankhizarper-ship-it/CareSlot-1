@@ -5,7 +5,7 @@
 **[Local Setup, Live DB Verification & Deployment Guide](docs/DEPLOYMENT.md)**
 
 Use Node 22 (`nvm use`), then `npm ci`. Configure private `worker/.dev.vars` from
-its example, start `npm run dev:worker` and `npm run dev` in separate terminals.
+its example, run `npm run dev` to start both frontend and Worker.
 Run `npm run check` for all tests, client build and both Worker dry-runs.
 Production deploy is now explicit: `npm run deploy -w worker` targets `production`;
 provision secrets with `--env production` and configure that environment's CORS first.
@@ -94,8 +94,8 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'
 In separate terminals at the repository root:
 
 ```sh
-npm run dev:worker      # http://localhost:8787
-npm run dev             # http://localhost:5173
+npm run dev             # starts frontend :5173 and Worker :8787 together
+# Optional separate terminals: npm run dev:worker and npm run dev:client
 ```
 
 Open `/login` or `/register` on the frontend. Without real database credentials,
@@ -524,3 +524,15 @@ snapshot; numbers can change during concurrent activity. No revenue/billing metr
 are inferred. Doctor utilization currently returns all profiles; larger installations
 will need analytics pagination/index tuning/materialization. Existing malformed or
 orphaned references should be repaired before operational reporting.
+
+## Troubleshooting browser console errors
+
+- React DevTools message: informational, not an application failure.
+- The app now supplies `/favicon.svg`; hard-refresh to reload the favicon declaration.
+- `npm run dev` starts both API and client. If you start only `npm run dev:client`,
+  you must also start `npm run dev:worker` (or configure a deployed VITE_API_URL).
+- An unreachable dev API returns actionable JSON **503**, rather than Vite proxy **500**.
+- `worker/.dev.vars` is intentionally not in Git. On a new checkout copy the example
+  and configure rotated Atlas credentials, database name and a random JWT secret privately.
+- Missing configuration or unreachable Atlas still prevents real login/registration.
+  Confirm `/api/health` returns 200 before testing successful authentication.

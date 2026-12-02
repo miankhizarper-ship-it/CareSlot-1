@@ -42,11 +42,11 @@ strong unique SCRAM credentials and least privilege. Never disable TLS verificat
 
 ## 2. Start locally
 
-Two terminals at repository root:
+From repository root (starts both frontend and API):
 
 ```sh
-npm run dev:worker   # 0.0.0.0:8787, explicit top-level development Wrangler environment
-npm run dev          # 0.0.0.0:5173, strict port (stop another Vite process if occupied)
+npm run dev          # frontend :5173 + Worker :8787; stop both with Ctrl+C
+# Advanced: separate terminals: npm run dev:worker and npm run dev:client
 ```
 
 Client `VITE_API_URL` defaults to `/api`. Vite proxies it to Wrangler **inside the server**,
